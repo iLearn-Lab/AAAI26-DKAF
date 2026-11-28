@@ -91,13 +91,13 @@ def build_loader(cfg):
             transforms.RandomCrop((cfg.resolution, cfg.resolution)),
             transforms.RandomHorizontalFlip(),
             transforms.ToTensor(),
-            transforms.Normalize((0.485, 0.456, 0.406),(0.229, 0.224, 0.225)),
+            transforms.Normalize((0.48145466, 0.4578275, 0.40821073),(0.26862954, 0.26130258, 0.27577711)),
         ]) 
     transform_test = transforms.Compose([
             transforms.Resize((256, 256), Image.BILINEAR),
             transforms.CenterCrop((cfg.resolution, cfg.resolution)),
             transforms.ToTensor(),
-            transforms.Normalize((0.485, 0.456, 0.406),(0.229, 0.224, 0.225)),
+            transforms.Normalize((0.48145466, 0.4578275, 0.40821073),(0.26862954, 0.26130258, 0.27577711)),
         ])       
 
     train_dataset = webvision_dataset(root_dir=cfg.data_path, transform=transform_train, mode="train", num_class=cfg.num_class)                

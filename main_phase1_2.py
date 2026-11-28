@@ -1,3 +1,4 @@
+from utils import prompt_schedule
 import os
 import sys
 import time
@@ -75,7 +76,7 @@ def train(epoch, dataloader, M, vis_proto):
             probs_vision = F.softmax(logits_vision.detach(), dim=-1)
             maxp_vision, pseudo_vision = probs_vision.max(dim=-1) 
             
-            probs_mix = mix_alpha * probs_text + (1 - mix_alpha)
+            probs_mix = mix_alpha * probs_text + (1 - mix_alpha) * probs_vision
             maxp_mix, pseudo_mix = probs_mix.max(dim=-1)
 
         total_loss = 0
@@ -158,7 +159,7 @@ def train(epoch, dataloader, M, vis_proto):
         if epoch <= cfg.warmup:
             per_sample_loss = robust_criterion(pos_outputs, targets)
             loss_cls = per_sample_loss.mean()
-        else:
+        elif idx_select.any():
             clean_logits = pos_outputs[idx_select]
             clean_labels = targets[idx_select]
             B, C = clean_logits.shape
@@ -277,6 +278,7 @@ num_class = cfg.num_class
 
 model, optimizer = load_deft(cfg)
 model.cuda()
+prompt_schedule.configure(model, optimizer)
 neg_criterion = torch.nn.NLLLoss(reduction='none')
 robust_criterion = SCELoss(alpha=1, beta=1, num_classes=cfg.num_class, reduction="none")
 scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, cfg.epochs)
@@ -339,7 +341,9 @@ for epoch in range(1, cfg.epochs + 1):
     total_clean_idx[:] = False
     total_pseudos[:] = -1
     
+    prompt_schedule.begin_epoch(optimizer, epoch)
     train_acc, precision, recall, high_conf_list, p_logits_list = train(epoch, train_loader, M, vis_proto)
+    prompt_schedule.end_epoch(optimizer, epoch)
     scheduler.step()
     
     if epoch >= cfg.warmup:
@@ -399,20 +403,14 @@ for epoch in range(1, cfg.epochs + 1):
                         if probs_vision[i].argmax() != pred_class_mix: continue
                         
                     delta_mix = (probs_mix[i].max() - torch.topk(probs_mix[i], 2).values[1]).item()
-                    if delta_mix <= threshold_dict[pred_class_mix]:
+                    if delta_mix < threshold_dict[pred_class_mix]:
                         continue
                     
-                    feats_proj = F.normalize(feats[i].detach() @ model.image_encoder.proj.detach(), dim=-1, eps=1e-6)
-                    sim_pos = torch.matmul(txt_proto_norm[pred_class_mix].detach(), feats_proj.detach())
-                    
-                    sim_neg = 0
-                    for j in range(neg_text_features.shape[0]):
-                        sim_neg += torch.matmul(neg_text_features[j][pred_class_mix].detach(), feats_proj.detach())
-                    sim_neg /= neg_text_features.shape[0]
-                    
-                    if sim_pos <= sim_neg:
+                    dominant_probs = probs_text[i] if mix_alpha > 0.5 else probs_vision[i]
+                    delta_dominant = (dominant_probs.max() - torch.topk(dominant_probs, 2).values[1]).item()
+                    if delta_dominant < threshold_dict[pred_class_mix]:
                         continue
-                    
+
                     refined_samples.append((sample_id, probs_mix[i].detach().cpu()))
         
         des = os.path.join("phase1_2", cfg.dataset, str(cfg.seed))

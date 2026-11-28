@@ -79,6 +79,7 @@ class PromptLearner(nn.Module):
         
         pos_tokenized_prompts = torch.cat([clip.tokenize(p) for p in pos_prompts]).cuda()
         neg_tokenized_prompts = torch.cat([clip.tokenize(p) for p in neg_prompts]).cuda()
+        neg_tokenized_prompts = neg_tokenized_prompts.reshape(num_negatives, n_cls, -1)
       
         with torch.no_grad():
             embedding = clip_model.token_embedding(pos_tokenized_prompts).type(dtype)

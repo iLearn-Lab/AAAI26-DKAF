@@ -51,13 +51,13 @@ class ImageDataset(torch.utils.data.Dataset):
                         transforms.RandomCrop((resolution, resolution)),
                         transforms.RandomHorizontalFlip(),
                         transforms.ToTensor(),
-                        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+                        transforms.Normalize(mean=[0.48145466, 0.4578275, 0.40821073], std=[0.26862954, 0.26130258, 0.27577711])
                 ])
         else:
             self.transforms = transforms.Compose([
                         transforms.Resize((resolution, resolution)),
                         transforms.ToTensor(),
-                        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+                        transforms.Normalize(mean=[0.48145466, 0.4578275, 0.40821073], std=[0.26862954, 0.26130258, 0.27577711])
                 ])
         self._load_metadata()
 

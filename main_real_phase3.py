@@ -191,14 +191,18 @@ scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, cfg.epochs)
 total_clean_idx = torch.from_numpy(
     torch.load("./phase1_2/{}/{}/{}.pt".format(cfg.dataset, str(cfg.seed), cfg.noise_mode + str(cfg.noise_ratio)))
 ).bool()
-refined_samples_samples = load_samples(cfg.dataset, cfg.noise_mode, cfg.noise_ratio, base_dir="./phase1_2")
+refined_samples_samples = (
+    load_samples(cfg.dataset, cfg.noise_mode, cfg.noise_ratio, base_dir="./phase1_2")
+    if cfg.dataset.startswith("cifar") else []
+)
 refined_samples_dict = {sample_id: pseudo_label for sample_id, pseudo_label in refined_samples_samples}
 
 best_acc = 0
 
 sum1 = total_clean_idx.sum().item()
 sum2 = len(refined_samples_samples)
-lambda_2 = sum2 / (sum2 + sum1) - 0.1
+refined_ratio = sum2 / (sum2 + sum1)
+lambda_2 = 0.75 * refined_ratio
 
 for epoch in range(1, cfg.epochs + 1):
     train_acc = train(epoch, train_loader, lambda_2)

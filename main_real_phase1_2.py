@@ -1,3 +1,4 @@
+from utils import prompt_schedule
 import os
 import sys
 import torch
@@ -166,7 +167,7 @@ def train(epoch, dataloader, M, vis_proto):
         if epoch <= cfg.warmup:
             per_sample_loss = robust_criterion(pos_outputs, targets)
             loss_cls = per_sample_loss.mean()
-        else: 
+        elif idx_select.any():
             clean_logits = pos_outputs[idx_select]
             clean_labels = targets[idx_select]
             B, C = clean_logits.shape
@@ -198,7 +199,7 @@ def train(epoch, dataloader, M, vis_proto):
         optimizer.zero_grad()
         total += targets.size(0)
 
-        avg_loss += total_loss
+        avg_loss += total_loss.detach()
 
         sys.stdout.write('\r')
         sys.stdout.write('Epoch [%3d/%3d] Iter[%3d/%3d] total_loss: %.4f\t'
@@ -258,6 +259,7 @@ num_class = cfg.num_class
 
 model, optimizer = load_deft(cfg)
 model.cuda()
+prompt_schedule.configure(model, optimizer)
 neg_criterion = torch.nn.NLLLoss(reduction='none')
 robust_criterion = SCELoss(alpha=1, beta=1, num_classes=cfg.num_class, reduction="none")
 scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, cfg.epochs)
@@ -292,7 +294,7 @@ def compute_global_similarity_on_clean(model, loader, total_pseudos):
     T = F.normalize(txt_proto, dim=1, eps=1e-6)
     S_vis = V @ V.t()
     S_txt = T @ T.t()
-    S = torch.max(S_vis, S_txt)
+    S = mix_alpha * S_txt + (1 - mix_alpha) * S_vis
     return S, vis_proto
 
 @torch.no_grad()
@@ -317,7 +319,9 @@ for epoch in range(1, cfg.epochs + 1):
     total_clean_idx[:] = False
     total_pseudos[:] = -1
     
+    prompt_schedule.begin_epoch(optimizer, epoch)
     train_acc, precision, recall, high_conf_list, p_logits_list = train(epoch, train_loader, M, vis_proto)
+    prompt_schedule.end_epoch(optimizer, epoch)
     scheduler.step()
     
     if epoch >= 1:
@@ -348,6 +352,7 @@ for epoch in range(1, cfg.epochs + 1):
 
         des = os.path.join("phase1_2", cfg.dataset, str(cfg.seed))
         os.makedirs(des, exist_ok=True)
+        prefix = f"{cfg.noise_mode}{cfg.noise_ratio}"
         if cfg.dataset.startswith("cifar"):
             print("Phase 2 begin...")
             with torch.no_grad():
@@ -374,17 +379,22 @@ for epoch in range(1, cfg.epochs + 1):
                         pred_class_mix = pseudo_mix[i].item()
                         
                         if mix_alpha > 0.5:
-                            if probs_text[i].argmax() != pred_class_mix: continue
+                            probs_dom = probs_text[i]
                         else:
-                            if probs_vision[i].argmax() != pred_class_mix: continue
+                            probs_dom = probs_vision[i]
+                        if probs_dom.argmax().item() != pred_class_mix:
+                            continue
+                        top2_dom = torch.topk(probs_dom, 2).values
+                        delta_dom = (top2_dom[0] - top2_dom[1]).item()
+                        if delta_dom < threshold_dict[pred_class_mix]:
+                            continue
                             
                         delta_mix = (probs_mix[i].max() - torch.topk(probs_mix[i], 2).values[1]).item()
-                        if delta_mix <= threshold_dict[pred_class_mix]:
+                        if delta_mix < threshold_dict[pred_class_mix]:
                             continue
                         
                         refined_samples.append((sample_id, probs_mix[i].detach().cpu()))
             
-            prefix = f"{cfg.noise_mode}{cfg.noise_ratio}"
             torch.save(refined_samples, os.path.join(des, f"{prefix}_refined_samples.pt"))
         torch.save(total_clean_idx.numpy(), os.path.join(des, f"{prefix}.pt"))
         if cfg.dataset.startswith("cifar"):

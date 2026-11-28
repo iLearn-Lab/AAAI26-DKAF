@@ -64,7 +64,7 @@ def train(epoch, dataloader, lambda_2):
             total_loss = total_loss + loss_clean
         """
         
-        alpha = 0.20
+        alpha = 0.10
         clean_mask = total_clean_idx[index].cuda()
         if clean_mask.sum() > 0:
             inputs_clean = inputs[clean_mask]

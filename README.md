@@ -18,6 +18,7 @@ School of Computer Science and Technology, Harbin Institute of Technology (Shenz
 </div>
 
 ## :new: Updates
+- [11/2026] Updated part of the code.
 - [04/2026] :fire: Release code!
 - [03/2026] :fire: [Paper](https://ojs.aaai.org/index.php/AAAI/article/view/39641) released!
 - [01/2026] :fire: [Poster](https://github.com/Feiyang-Ning/DKAF/blob/main/poster/AAAI2026-DKAF.jpg) released!
@@ -64,7 +65,7 @@ python main_phase1_2.py --cfg "./config/PEFT/cub-200-2011.yaml" --noise_mode sym
 # Phase 3: Model Adaptation
 python main_phase3.py --cfg "./config/FFT/cub-200-2011.yaml" --noise_mode sym --noise_ratio 0.6 --seed 0
 ```
-### 3. More Examples
+### 4. More Examples
 Reproduce other results from the paper with the following commands:
 ```sh
 # 1. Experiment on synthetic dataset with 40% instance-dependent noise
